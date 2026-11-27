@@ -26,8 +26,18 @@ add_stm32_executable(uart_echo
     LINK_LIBS stm32_common
 )
 
-
 add_stm32_executable(dbg_demo
     SOURCES dbg_demo.cpp
     LINK_LIBS stm32_common
 )
+
+add_stm32_executable(oled_demo
+    SOURCES oled_demo.cpp
+    LINK_LIBS stm32_common
+)
+
+add_stm32_executable(mpu6050_demo
+    SOURCES mpu6050_demo.cpp
+    LINK_LIBS stm32_common
+)
+

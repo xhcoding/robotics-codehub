@@ -9,9 +9,12 @@ target_sources(stm32_common PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/peripheral/gpio.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/peripheral/tim.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/peripheral/uart.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/peripheral/i2c.cpp
 
   ${CMAKE_CURRENT_SOURCE_DIR}/component/led.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/component/key.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/component/oled.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/component/mpu6050.cpp
 
   ${CMAKE_CURRENT_SOURCE_DIR}/dbg/fmt.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/dbg/dbg.cpp
