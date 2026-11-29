@@ -26,7 +26,7 @@ target_link_options(uart_host_test PRIVATE -fsanitize=address,undefined)
 # 自实现格式化器：与主机 libc snprintf 做差分对照（不需要 HAL）
 add_executable(fmt_host_test
   fmt_test.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../common/debug/fmt.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../common/dbg/fmt.cpp
 )
 target_include_directories(fmt_host_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../common)
 target_compile_options(fmt_host_test PRIVATE -Wall -Wextra -Wno-format-truncation -fsanitize=address,undefined)
@@ -36,8 +36,8 @@ target_link_options(fmt_host_test PRIVATE -fsanitize=address,undefined)
 add_executable(dbg_host_test
   dbg_test.cpp
   mock_hal.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../common/debug/dbg.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../common/debug/fmt.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../common/dbg/dbg.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../common/dbg/fmt.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../../common/peripheral/uart.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../../common/peripheral/gpio.cpp
 )
@@ -51,7 +51,7 @@ target_link_options(dbg_host_test PRIVATE -fsanitize=address,undefined)
 # 差分测试的规模：跑两遍（-O0 抓 UB，-O2 看优化后是否仍一致）
 add_executable(fmt_host_test_O2
   fmt_test.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../../common/debug/fmt.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../common/dbg/fmt.cpp
 )
 target_include_directories(fmt_host_test_O2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../common)
 target_compile_options(fmt_host_test_O2 PRIVATE -O2 -Wall -Wextra -Wno-format-truncation)
@@ -60,8 +60,8 @@ foreach(_lvl 0 2)
   add_executable(dbg_host_test_L${_lvl}
     dbg_test.cpp
     mock_hal.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/debug/dbg.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/debug/fmt.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/dbg/dbg.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/dbg/fmt.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/peripheral/uart.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/peripheral/gpio.cpp
   )

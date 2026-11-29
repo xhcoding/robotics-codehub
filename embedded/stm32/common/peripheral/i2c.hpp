@@ -82,10 +82,10 @@ public:
     enum class RegSize : uint8_t { Bits8, Bits16 };
     ///< 事务结果
     enum class Status : uint8_t {
-        Ok,      ///< 成功
-        Nack,    ///< 无设备 ACK（地址上没有器件或器件异常）
-        Timeout, ///< 等待标志超时
-        Error,   ///< 其他（总线错误/仲裁丢失/句柄忙）
+        Ok,       ///< 成功
+        Nack,     ///< 无设备 ACK（地址上没有器件或器件异常）
+        Timeout,  ///< 等待标志超时
+        Error,    ///< 其他（总线错误/仲裁丢失/句柄忙）
     };
 
     /// 构造配置
@@ -154,7 +154,8 @@ public:
     // ── 寄存器（内存）事务：addr(W)+寄存器地址 / 重启+addr(R)+数据 ──
 
     /// 写寄存器（默认超时取 Config::timeout_ms）
-    Status writeReg(uint8_t dev, uint16_t reg, RegSize rsize, std::span<const uint8_t> data) noexcept
+    Status writeReg(uint8_t dev, uint16_t reg, RegSize rsize,
+                    std::span<const uint8_t> data) noexcept
     {
         return writeRegImpl(dev, reg, rsize, data, cfg_.timeout_ms);
     }
@@ -223,8 +224,8 @@ private:
     // ── 构造/析构辅助（i2c.cpp）──
     void validate() const;
     void configureHal();
-    void mspInit();    ///< HAL_I2C_MspInit 入口：时钟/重映射/引脚/NVIC
-    void mspDeInit();  ///< HAL_I2C_MspDeInit 入口：引脚退回输入并关时钟
+    void mspInit();           ///< HAL_I2C_MspInit 入口：时钟/重映射/引脚/NVIC
+    void mspDeInit();         ///< HAL_I2C_MspDeInit 入口：引脚退回输入并关时钟
     void recover() noexcept;  ///< 失败后 DeInit+Init 软复位（清掉挂起的传输）
 
     /// HAL 结果 → Status

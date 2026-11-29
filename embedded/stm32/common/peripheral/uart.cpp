@@ -39,8 +39,8 @@ constexpr uint8_t kTxChan[3] = {4, 7, 2};  // USART1/2/3 TX
 constexpr uint8_t kRxChan[3] = {5, 6, 3};  // USART1/2/3 RX
 ///< 通道号(1..7) → 通道外设 / 通道中断线
 DMA_Channel_TypeDef* const kDmaChan[8] = {nullptr,       DMA1_Channel1, DMA1_Channel2,
-                                              DMA1_Channel3, DMA1_Channel4, DMA1_Channel5,
-                                              DMA1_Channel6, DMA1_Channel7};
+                                          DMA1_Channel3, DMA1_Channel4, DMA1_Channel5,
+                                          DMA1_Channel6, DMA1_Channel7};
 constexpr IRQn_Type kDmaIrqn[7] = {DMA1_Channel1_IRQn, DMA1_Channel2_IRQn, DMA1_Channel3_IRQn,
                                    DMA1_Channel4_IRQn, DMA1_Channel5_IRQn, DMA1_Channel6_IRQn,
                                    DMA1_Channel7_IRQn};

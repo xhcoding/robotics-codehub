@@ -21,6 +21,11 @@ add_stm32_executable(tim_demo
     LINK_LIBS stm32_common
 )
 
+add_stm32_executable(exti_demo
+    SOURCES exti_demo.cpp
+    LINK_LIBS stm32_common
+)
+
 add_stm32_executable(uart_echo
     SOURCES uart_echo.cpp
     LINK_LIBS stm32_common
@@ -38,6 +43,11 @@ add_stm32_executable(oled_demo
 
 add_stm32_executable(mpu6050_demo
     SOURCES mpu6050_demo.cpp
+    LINK_LIBS stm32_common
+)
+
+add_stm32_executable(through_beam_infrared_sensor
+    SOURCES through_beam_infrared_sensor.cpp
     LINK_LIBS stm32_common
 )
 

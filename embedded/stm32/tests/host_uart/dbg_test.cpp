@@ -5,7 +5,7 @@
 //
 // 注意：mock 的整块复位只在构造 Uart 之前做一次；之后只清 SR/DR，
 // 因为 CR1 里存着驱动使能的 UE/TE/RE/RXNEIE/IDLEIE，抹掉它们会让驱动收不到东西。
-#include "debug/dbg.hpp"
+#include "dbg/dbg.hpp"
 
 #include <cstdio>
 #include <cstring>

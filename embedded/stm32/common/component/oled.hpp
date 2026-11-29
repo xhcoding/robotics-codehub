@@ -56,19 +56,27 @@ public:
     void showChar(uint8_t line, uint8_t col, char ch) noexcept;
 
     /// 显示字符串（超出 16 列自动截断）
-    void showString(uint8_t line, uint8_t col, std::string_view s) noexcept;
+    void show(uint8_t line, uint8_t col, std::string_view s) noexcept;
 
-    /// 显示十进制无符号数，从左往右、不足补 0（len 最大 10）
-    void showNum(uint8_t line, uint8_t col, uint32_t num, uint8_t len) noexcept;
+    /// 显示整数，不补零（十进制）
+    void show(uint8_t line, uint8_t col, int32_t num) noexcept
+    {
+        show(line, col, num, 10);
+    }
 
-    /// 显示十进制带符号数（含 +/- 号，len 不含符号位，最大 10）
-    void showSignedNum(uint8_t line, uint8_t col, int32_t num, uint8_t len) noexcept;
+    /// 显示整数，不补零（base 2~16，越界按 10 处理；负数带 "-" 前缀；0 显示 "0"）
+    void show(uint8_t line, uint8_t col, int32_t num, uint8_t base) noexcept;
 
-    /// 显示十六进制数，从左往右、不足补 0（len 最大 8）
-    void showHexNum(uint8_t line, uint8_t col, uint32_t num, uint8_t len) noexcept;
+    /// 显示整数，补零到固定宽度（十进制；fix_len 不含符号位，最大 16）
+    void showFixNumber(uint8_t line, uint8_t col, int32_t num, uint8_t fix_len) noexcept
+    {
+        showFixNumber(line, col, num, 10, fix_len);
+    }
 
-    /// 显示二进制数，从左往右、不足补 0（len 最大 16）
-    void showBinNum(uint8_t line, uint8_t col, uint32_t num, uint8_t len) noexcept;
+    /// 显示整数，补零到固定宽度（base 2~16，越界按 10 处理；负数带 "-" 前缀，
+    /// 实际位数超出 fix_len 时只保留最高 fix_len 位）
+    void showFixNumber(uint8_t line, uint8_t col, int32_t num, uint8_t base,
+                       uint8_t fix_len) noexcept;
 
     // ── 像素级光标 ──
 

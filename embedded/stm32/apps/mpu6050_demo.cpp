@@ -35,8 +35,8 @@ int main()
     bind(&uart);
 
     // I2C2 默认引脚 PB10(SCL)/PB11(SDA)
-    I2c i2c(I2c::Inst::I2c2, I2c::Config{.speed = I2c::Speed::Standard100k,
-                                          .pins = I2c::Pins::Default});
+    I2c i2c(I2c::Inst::I2c2,
+            I2c::Config{.speed = I2c::Speed::Standard100k, .pins = I2c::Pins::Default});
 
     // 默认地址 0x68；找不到再试 0x69（AD0 拉高的模块）
     Mpu6050 mpu68(i2c);
@@ -74,12 +74,11 @@ int main()
 
         auto const s = active->readSample();
         // 周期数据用 print（不受 DBG_LEVEL 限制，Release 也打印）
-        print("A %6d %6d %6d (%6.2f %6.2f %6.2f g)  G %6d %6d %6d (%8.1f %8.1f %8.1f dps)  T %5.1f C\n",
-              s.ax, s.ay, s.az,
-              Mpu6050::accelToG(s.ax), Mpu6050::accelToG(s.ay), Mpu6050::accelToG(s.az),
-              s.gx, s.gy, s.gz,
-              Mpu6050::gyroToDps(s.gx), Mpu6050::gyroToDps(s.gy), Mpu6050::gyroToDps(s.gz),
-              Mpu6050::tempToCelsius(s.temp));
+        print("A %6d %6d %6d (%6.2f %6.2f %6.2f g)  G %6d %6d %6d (%8.1f %8.1f %8.1f dps)  T %5.1f "
+              "C\n",
+              s.ax, s.ay, s.az, Mpu6050::accelToG(s.ax), Mpu6050::accelToG(s.ay),
+              Mpu6050::accelToG(s.az), s.gx, s.gy, s.gz, Mpu6050::gyroToDps(s.gx),
+              Mpu6050::gyroToDps(s.gy), Mpu6050::gyroToDps(s.gz), Mpu6050::tempToCelsius(s.temp));
     }
     return 0;
 }

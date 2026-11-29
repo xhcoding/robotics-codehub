@@ -1,12 +1,14 @@
 #include "stm32f1xx.h"
 
-void delay() {
+void delay()
+{
     for (int32_t j = 0; j < 2400000; j++) {
-        __NOP(); // 空操作，防止被优化
+        __NOP();  // 空操作，防止被优化
     }
 }
 
-int main() {
+int main()
+{
 
     // 1. 使能GPIOC的时钟
     // APB2ENR寄存器的第4位（PCEN）置1，使能GPIOC外设时钟（位4对应GPIOC）

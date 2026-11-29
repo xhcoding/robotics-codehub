@@ -21,7 +21,7 @@ void Gpio::configure(Mode mode, Speed speed, Pull pull)
     GPIO_InitTypeDef gpio_cfg = {0};
 
     gpio_cfg.Pin = pin_;
-    
+
     switch (mode) {
     case Mode::INPUT:
         gpio_cfg.Mode = GPIO_MODE_INPUT;
@@ -37,6 +37,15 @@ void Gpio::configure(Mode mode, Speed speed, Pull pull)
         break;
     case Mode::OUTPUT_AF_OD:
         gpio_cfg.Mode = GPIO_MODE_AF_OD;
+        break;
+    case Mode::IT_RISING:
+        gpio_cfg.Mode = GPIO_MODE_IT_RISING;
+        break;
+    case Mode::IT_FALLING:
+        gpio_cfg.Mode = GPIO_MODE_IT_FALLING;
+        break;
+    case Mode::IT_RISING_FALLING:
+        gpio_cfg.Mode = GPIO_MODE_IT_RISING_FALLING;
         break;
     }
 

@@ -2,7 +2,7 @@
 //
 // 这是自实现格式化器的主要正确性证据：6 万+ 组 标志×宽度×精度×边界值 组合。
 // 浮点部分另做随机对照（28000 组），只允许两类已知偏离。
-#include "debug/fmt.hpp"
+#include "dbg/fmt.hpp"
 
 #include <climits>
 #include <cmath>

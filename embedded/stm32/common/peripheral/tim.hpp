@@ -12,10 +12,10 @@ namespace stm32
 {
 
 namespace detail
-    {
+{
 
-    ///< TIM1~TIM4 外设寄存器基址（宏在此展开为外设指针）
-    static TIM_TypeDef* kTimAddr[4] = {TIM1, TIM2, TIM3, TIM4};
+///< TIM1~TIM4 外设寄存器基址（宏在此展开为外设指针）
+static TIM_TypeDef* kTimAddr[4] = {TIM1, TIM2, TIM3, TIM4};
 
 /**
  * per-instance IRQ trampoline（tim.cpp）入口。
@@ -119,9 +119,9 @@ public:
      * @param evts 要订阅的事件掩码
      * @param cb 事件回调
      * @param ctx 用户上下文，原样传给 cb
-     * @param irqPri 中断优先级（0 最高）
+     * @param irq_pri 中断优先级（0 最高）
      */
-    void subscribe(Evt evts, Cb* cb, void* ctx = nullptr, uint8_t irqPri = 2) noexcept
+    void subscribe(Evt evts, Cb* cb, void* ctx = nullptr, uint8_t irq_pri = 2) noexcept
     {
         const uint16_t m = static_cast<uint16_t>(evts);
         evts_ |= m;
@@ -131,7 +131,7 @@ public:
                 base()->DIER |= static_cast<uint16_t>(1u << b);
             }
         }
-        NVIC_SetPriority(static_cast<IRQn_Type>(kIrqn[idx_]), irqPri);
+        NVIC_SetPriority(static_cast<IRQn_Type>(kIrqn[idx_]), irq_pri);
         NVIC_EnableIRQ(static_cast<IRQn_Type>(kIrqn[idx_]));
     }
 
@@ -267,7 +267,7 @@ private:
         r->CR1 = (static_cast<uint32_t>(cmsBits(mode)) << TIM_CR1_CMS_Pos) | TIM_CR1_ARPE;
         r->SR = 0x00;
         r->EGR = TIM_EGR_UG;  // 产生更新：PSC/ARR 生效
-        r->SR = ~TIM_SR_UIF; //  W0C
+        r->SR = ~TIM_SR_UIF;  //  W0C
     }
 
     /// 使能对应定时器的外设时钟（TIM1→APB2，Tim2~4→APB1）

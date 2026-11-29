@@ -52,7 +52,7 @@ std::chrono::milliseconds System::now()
 
 void System::panic(uint32_t code)
 {
-    (void)code;
+    (void) code;
     __disable_irq();
     for (;;) {
     }

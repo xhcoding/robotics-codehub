@@ -43,7 +43,8 @@ struct PinMap {
 ///< I2C2 默认 PB10/PB11、重映射 PB3/PB4）
 constexpr PinMap kPinMap[2][2] = {
         /* I2C1 */ {{Gpio::Group::B, 6, Gpio::Group::B, 7}, {Gpio::Group::B, 8, Gpio::Group::B, 9}},
-        /* I2C2 */ {{Gpio::Group::B, 10, Gpio::Group::B, 11}, {Gpio::Group::B, 3, Gpio::Group::B, 4}},
+        /* I2C2 */
+        {{Gpio::Group::B, 10, Gpio::Group::B, 11}, {Gpio::Group::B, 3, Gpio::Group::B, 4}},
 };
 
 ///< 每实例至多一个 I2c（构造注册 / 析构摘除）；Msp 分发也依赖它
@@ -260,9 +261,10 @@ I2c::Status I2c::writeImpl(uint8_t dev, std::span<const uint8_t> data, uint32_t 
     if (dev > 0x7Fu) {
         System::panic(kPanicBadConfig);  // 7-bit 地址越界
     }
-    return runTx(
-            [&] { return HAL_I2C_Master_Transmit(&hal_, toBusAddr(dev), const_cast<uint8_t*>(data.data()),
-                                                 static_cast<uint16_t>(data.size()), timeout_ms); });
+    return runTx([&] {
+        return HAL_I2C_Master_Transmit(&hal_, toBusAddr(dev), const_cast<uint8_t*>(data.data()),
+                                       static_cast<uint16_t>(data.size()), timeout_ms);
+    });
 }
 
 I2c::Status I2c::readImpl(uint8_t dev, std::span<uint8_t> out, uint32_t timeout_ms) noexcept
@@ -270,22 +272,24 @@ I2c::Status I2c::readImpl(uint8_t dev, std::span<uint8_t> out, uint32_t timeout_
     if (dev > 0x7Fu) {
         System::panic(kPanicBadConfig);  // 7-bit 地址越界
     }
-    return runTx(
-            [&] { return HAL_I2C_Master_Receive(&hal_, toBusAddr(dev), out.data(),
-                                                static_cast<uint16_t>(out.size()), timeout_ms); });
+    return runTx([&] {
+        return HAL_I2C_Master_Receive(&hal_, toBusAddr(dev), out.data(),
+                                      static_cast<uint16_t>(out.size()), timeout_ms);
+    });
 }
 
-I2c::Status I2c::writeRegImpl(uint8_t dev, uint16_t reg, RegSize rsize, std::span<const uint8_t> data,
-                              uint32_t timeout_ms) noexcept
+I2c::Status I2c::writeRegImpl(uint8_t dev, uint16_t reg, RegSize rsize,
+                              std::span<const uint8_t> data, uint32_t timeout_ms) noexcept
 {
     if (dev > 0x7Fu) {
         System::panic(kPanicBadConfig);  // 7-bit 地址越界
     }
-    uint16_t const mem_size = (rsize == RegSize::Bits16) ? I2C_MEMADD_SIZE_16BIT : I2C_MEMADD_SIZE_8BIT;
+    uint16_t const mem_size =
+            (rsize == RegSize::Bits16) ? I2C_MEMADD_SIZE_16BIT : I2C_MEMADD_SIZE_8BIT;
     return runTx([&, mem_size] {
         return HAL_I2C_Mem_Write(&hal_, toBusAddr(dev), reg, mem_size,
-                                const_cast<uint8_t*>(data.data()), static_cast<uint16_t>(data.size()),
-                                timeout_ms);
+                                 const_cast<uint8_t*>(data.data()),
+                                 static_cast<uint16_t>(data.size()), timeout_ms);
     });
 }
 
@@ -295,7 +299,8 @@ I2c::Status I2c::readRegImpl(uint8_t dev, uint16_t reg, RegSize rsize, std::span
     if (dev > 0x7Fu) {
         System::panic(kPanicBadConfig);  // 7-bit 地址越界
     }
-    uint16_t const mem_size = (rsize == RegSize::Bits16) ? I2C_MEMADD_SIZE_16BIT : I2C_MEMADD_SIZE_8BIT;
+    uint16_t const mem_size =
+            (rsize == RegSize::Bits16) ? I2C_MEMADD_SIZE_16BIT : I2C_MEMADD_SIZE_8BIT;
     return runTx([&, mem_size] {
         return HAL_I2C_Mem_Read(&hal_, toBusAddr(dev), reg, mem_size, out.data(),
                                 static_cast<uint16_t>(out.size()), timeout_ms);
@@ -311,11 +316,12 @@ I2c::Status I2c::probeImpl(uint8_t dev, uint32_t timeout_ms) noexcept
     if (hal_.State != HAL_I2C_STATE_READY) {
         recover();
     }
-    HAL_StatusTypeDef const st = HAL_I2C_IsDeviceReady(&hal_, toBusAddr(dev), kRetry + 1u, timeout_ms);
-    Status const s = (st == HAL_OK)      ? Status::Ok
-                       : (st == HAL_TIMEOUT) ? Status::Timeout
-                       : (st == HAL_BUSY)  ? Status::Error
-                       : Status::Nack;  // HAL_ERROR：Trials 次均无 ACK
+    HAL_StatusTypeDef const st =
+            HAL_I2C_IsDeviceReady(&hal_, toBusAddr(dev), kRetry + 1u, timeout_ms);
+    Status const s = (st == HAL_OK)        ? Status::Ok
+                     : (st == HAL_TIMEOUT) ? Status::Timeout
+                     : (st == HAL_BUSY)    ? Status::Error
+                                           : Status::Nack;  // HAL_ERROR：Trials 次均无 ACK
     if (s != Status::Ok) {
         recover();  // 失败路径可能留下挂起传输（如 START 等待超时未发 STOP）
     }

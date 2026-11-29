@@ -12,14 +12,14 @@ namespace
 {
 
 /// MPU-6050 寄存器（InvenSense 数据手册）
-constexpr uint8_t kRegSmplrtDiv = 0x19;   ///< 输出数据率分频
-constexpr uint8_t kRegConfig = 0x1A;      ///< DLPF 滤波配置
-constexpr uint8_t kRegGyroConfig = 0x1B;  ///< 陀螺仪满量程
-constexpr uint8_t kRegAccelConfig = 0x1C; ///< 加速度计满量程
-constexpr uint8_t kRegAccelXoutH = 0x3B;  ///< 14 字节样本块起点（0x3B~0x48，自增）
-constexpr uint8_t kRegPwrMgmt1 = 0x6B;    ///< 休眠/待机、时钟源
-constexpr uint8_t kRegPwrMgmt2 = 0x6C;    ///< 各轴待机位
-constexpr uint8_t kRegWhoAmI = 0x75;      ///< 器件 ID
+constexpr uint8_t kRegSmplrtDiv = 0x19;    ///< 输出数据率分频
+constexpr uint8_t kRegConfig = 0x1A;       ///< DLPF 滤波配置
+constexpr uint8_t kRegGyroConfig = 0x1B;   ///< 陀螺仪满量程
+constexpr uint8_t kRegAccelConfig = 0x1C;  ///< 加速度计满量程
+constexpr uint8_t kRegAccelXoutH = 0x3B;   ///< 14 字节样本块起点（0x3B~0x48，自增）
+constexpr uint8_t kRegPwrMgmt1 = 0x6B;     ///< 休眠/待机、时钟源
+constexpr uint8_t kRegPwrMgmt2 = 0x6C;     ///< 各轴待机位
+constexpr uint8_t kRegWhoAmI = 0x75;       ///< 器件 ID
 
 constexpr size_t kSampleBytes = 14;  ///< 0x3B..0x48
 
@@ -33,12 +33,12 @@ constexpr int16_t pack16(uint8_t hi, uint8_t lo) noexcept
 
 Mpu6050::Mpu6050(I2c& i2c, uint8_t addr) : i2c_(i2c), addr_(addr)
 {
-    (void) writeReg8(kRegPwrMgmt1, 0x01);    // 唤醒，时钟源 = X 轴陀螺仪
-    (void) writeReg8(kRegPwrMgmt2, 0x00);    // 所有轴均不待机
-    (void) writeReg8(kRegSmplrtDiv, 0x09);   // 输出率 1kHz/(1+9) = 100Hz
-    (void) writeReg8(kRegConfig, 0x06);      // DLPF 带宽 44Hz
-    (void) writeReg8(kRegGyroConfig, 0x18);  // ±2000°/s（16.4 LSB/(°/s)）
-    (void) writeReg8(kRegAccelConfig, 0x18); // ±16g（4096 LSB/g）
+    (void) writeReg8(kRegPwrMgmt1, 0x01);     // 唤醒，时钟源 = X 轴陀螺仪
+    (void) writeReg8(kRegPwrMgmt2, 0x00);     // 所有轴均不待机
+    (void) writeReg8(kRegSmplrtDiv, 0x09);    // 输出率 1kHz/(1+9) = 100Hz
+    (void) writeReg8(kRegConfig, 0x06);       // DLPF 带宽 44Hz
+    (void) writeReg8(kRegGyroConfig, 0x18);   // ±2000°/s（16.4 LSB/(°/s)）
+    (void) writeReg8(kRegAccelConfig, 0x18);  // ±16g（4096 LSB/g）
 
     System::delay(std::chrono::milliseconds(10));  // 等唤醒后陀螺仪/加速度计稳定
 }
