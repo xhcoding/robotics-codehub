@@ -78,6 +78,11 @@ public:
         EXTI->PR = 1u << pin_;
     }
 
+    bool test()
+    {
+        return gpio_.test();
+    }
+
 private:
     /// 唯一外部入口：per-line IRQ trampoline（exti.cpp）
     friend void detail::irqDispatch(uint8_t line) noexcept;

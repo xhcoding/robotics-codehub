@@ -24,7 +24,7 @@ int main()
                    I2c::Config{.speed = I2c::Speed::Fast400k, .pins = I2c::Pins::Default});
     static Oled oled(i2c);  // 构造自动完成 SSD1306 初始化（上电延时 + 清屏）
 
-    static Exti exti(Gpio::Group::B, 14, Exti::Edge::RISING);
+    static Exti exti(Gpio::Group::B, 14, Exti::Edge::FALLING); // 下降沿触发，挡光片移开时触发
 
     exti.subscribe(onExti);
 

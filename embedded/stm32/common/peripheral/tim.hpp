@@ -154,6 +154,21 @@ public:
         NVIC_DisableIRQ(static_cast<IRQn_Type>(kIrqn[idx_]));
     }
 
+    uint32_t cnt()
+    {
+        return base()->CNT;
+    }
+
+    uint16_t psc()
+    {
+        return psc1_;
+    }
+
+    uint16_t arr()
+    {
+        return arr1_;
+    }
+
 private:
     /// 唯一外部入口：per-instance IRQ trampoline（tim.cpp）
     friend void detail::irqDispatch(uint8_t idx) noexcept;
@@ -241,8 +256,10 @@ private:
         if (d > std::numeric_limits<uint16_t>::max() || ticks / d < 2u) {
             System::panic(0x5001);  // 周期越界
         }
-        psc1_ = static_cast<uint16_t>(d);          // PSC+1
-        arr1_ = static_cast<uint16_t>(ticks / d);  // ARR+1
+        // psc1_ = static_cast<uint16_t>(d);          // PSC+1
+        // arr1_ = static_cast<uint16_t>(ticks / d);  // ARR+1
+        psc1_ = 1;
+        arr1_ = 5;
     }
 
     /**
@@ -257,7 +274,9 @@ private:
     {
         enableClock(inst);
         TIM_TypeDef* r = base();
-        r->SMCR = 0;
+        // ETRF 外部触发（外部时钟模式 1）：SMS=111 + TS=111(ETR/2)
+        // 注意 F1 的 TS 编码：111=ETR/2，110=TI2FP（0x4077 会误选 TI2FP/PA1）
+        r->SMCR = 0x0077;
         r->CCMR1 = 0;
         r->CCMR2 = 0;
         r->CCER = 0;

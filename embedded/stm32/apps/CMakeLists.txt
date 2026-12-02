@@ -16,16 +16,6 @@ add_stm32_executable(key_led
     LINK_LIBS stm32_common
 )
 
-add_stm32_executable(tim_demo
-    SOURCES tim_demo.cpp
-    LINK_LIBS stm32_common
-)
-
-add_stm32_executable(exti_demo
-    SOURCES exti_demo.cpp
-    LINK_LIBS stm32_common
-)
-
 add_stm32_executable(uart_echo
     SOURCES uart_echo.cpp
     LINK_LIBS stm32_common
@@ -46,8 +36,28 @@ add_stm32_executable(mpu6050_demo
     LINK_LIBS stm32_common
 )
 
+add_stm32_executable(exti_demo
+    SOURCES exti/exti_demo.cpp
+    LINK_LIBS stm32_common
+)
+
 add_stm32_executable(through_beam_infrared_sensor
-    SOURCES through_beam_infrared_sensor.cpp
+    SOURCES exti/through_beam_infrared_sensor.cpp
+    LINK_LIBS stm32_common
+)
+
+add_stm32_executable(exti_rotaty_encoder
+    SOURCES exti/exti_rotaty_encoder.cpp
+    LINK_LIBS stm32_common
+)
+
+add_stm32_executable(tim_demo
+    SOURCES tim/tim_demo.cpp
+    LINK_LIBS stm32_common
+)
+
+add_stm32_executable(tim_etrf
+    SOURCES tim/tim_etrf.cpp
     LINK_LIBS stm32_common
 )
 
