@@ -10,35 +10,35 @@
 
 extern "C" void TIM1_BRK_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(0);
+    stm32::detail::timIrqDispatch(0);
 }
 
 extern "C" void TIM1_UP_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(0);
+    stm32::detail::timIrqDispatch(0);
 }
 
 extern "C" void TIM1_TRG_COM_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(0);
+    stm32::detail::timIrqDispatch(0);
 }
 
 extern "C" void TIM1_CC_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(0);
+    stm32::detail::timIrqDispatch(0);
 }
 
 extern "C" void TIM2_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(1);
+    stm32::detail::timIrqDispatch(1);
 }
 
 extern "C" void TIM3_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(2);
+    stm32::detail::timIrqDispatch(2);
 }
 
 extern "C" void TIM4_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(3);
+    stm32::detail::timIrqDispatch(3);
 }

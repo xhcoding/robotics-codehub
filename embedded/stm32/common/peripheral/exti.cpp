@@ -76,35 +76,35 @@ void Exti::unsubscribe() noexcept
 
 extern "C" void EXTI0_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(0);
+    stm32::detail::extiIrqDispatch(0);
 }
 
 extern "C" void EXTI1_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(1);
+    stm32::detail::extiIrqDispatch(1);
 }
 
 extern "C" void EXTI2_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(2);
+    stm32::detail::extiIrqDispatch(2);
 }
 
 extern "C" void EXTI3_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(3);
+    stm32::detail::extiIrqDispatch(3);
 }
 
 extern "C" void EXTI4_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(4);
+    stm32::detail::extiIrqDispatch(4);
 }
 
 extern "C" void EXTI9_5_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(5);
+    stm32::detail::extiIrqDispatch(5);
 }
 
 extern "C" void EXTI15_10_IRQHandler(void)
 {
-    stm32::detail::irqDispatch(6);
+    stm32::detail::extiIrqDispatch(6);
 }

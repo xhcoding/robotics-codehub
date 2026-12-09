@@ -16,7 +16,7 @@ namespace detail
  *
  * @param line 线索引（0..6，对应 kIrqn 顺序）
  */
-void irqDispatch(uint8_t line) noexcept;
+void extiIrqDispatch(uint8_t line) noexcept;
 }  // namespace detail
 
 /**
@@ -85,9 +85,9 @@ public:
 
 private:
     /// 唯一外部入口：per-line IRQ trampoline（exti.cpp）
-    friend void detail::irqDispatch(uint8_t line) noexcept;
+    friend void detail::extiIrqDispatch(uint8_t line) noexcept;
 
-    /// 回调入口（仅由 detail::irqDispatch 调用；未订阅时忽略）
+    /// 回调入口（仅由 detail::extiIrqDispatch 调用；未订阅时忽略）
     void fire() noexcept
     {
         if (cb_ != nullptr) {
@@ -140,7 +140,7 @@ private:
 
 namespace detail
 {
-inline void irqDispatch(uint8_t line) noexcept
+inline void extiIrqDispatch(uint8_t line) noexcept
 {
     const uint8_t lo = (line < 5u) ? line : (line == 5u ? 5u : 10u);
     const uint8_t hi = (line < 5u) ? line : (line == 5u ? 9u : 15u);
