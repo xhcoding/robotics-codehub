@@ -61,3 +61,33 @@ add_stm32_executable(tim_etrf
     LINK_LIBS stm32_common
 )
 
+add_stm32_executable(tim_pwm_demo
+    SOURCES tim/tim_pwm_demo.cpp
+    LINK_LIBS stm32_common
+)
+
+add_stm32_executable(tim_pwm_led
+    SOURCES tim/tim_pwm_led.cpp
+    LINK_LIBS stm32_common
+)
+
+add_stm32_executable(tim_pwm_servo
+    SOURCES tim/tim_pwm_servo.cpp
+    LINK_LIBS stm32_common
+)
+
+add_stm32_executable(tim_pwm_tb6612
+    SOURCES tim/tim_pwm_tb6612.cpp
+    LINK_LIBS stm32_common
+)
+
+add_stm32_executable(tim_ic_demo
+    SOURCES tim/tim_ic_demo.cpp
+    LINK_LIBS stm32_common
+)
+
+add_stm32_executable(tim_pwmi_demo
+    SOURCES tim/tim_pwmi_demo.cpp
+    LINK_LIBS stm32_common
+)
+

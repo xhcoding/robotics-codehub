@@ -78,6 +78,11 @@ static void reset()
         r->CNT = 0u;
         r->PSC = 0u;
         r->ARR = 0u;
+        r->CCR1 = 0u;
+        r->CCR2 = 0u;
+        r->CCR3 = 0u;
+        r->CCR4 = 0u;
+        r->BDTR = 0u;
     }
     g_mock_rcc.CR = g_mock_rcc.CFGR = g_mock_rcc.APB2ENR = g_mock_rcc.APB1ENR = 0;
     for (int i = 0; i < 64; ++i) {
@@ -347,6 +352,177 @@ static void testSubscriptions()
     CHECK(g_mock_tim1.DIER == 0u);
 }
 
+static void testPwm()
+{
+    reset();
+    using Channel = TimPwm::Channel;
+    {
+        // 8192 μs 在 TimBase 中会得到 ARR=0xffff，使 100% 的 CCR 溢出。
+        TimPwm pwm(TimPwm::Inst::Tim1, 8192us);
+        CHECK(g_mock_rcc.APB2ENR == 0u);
+        CHECK_PANIC(0x5005u, pwm.setDuty(Channel::Ch1, 101u));
+        CHECK_PANIC(0x5005u, pwm.setDuty(static_cast<Channel>(4u), 0u));
+
+        pwm.setDuty(Channel::Ch1, 100u);
+        pwm.setDuty(Channel::Ch2, 0u);
+        pwm.setDuty(Channel::Ch3, 50u);
+        CHECK(g_mock_tim1.CCMR1 == 0x6868u);
+        CHECK(g_mock_tim1.CCMR2 == 0x6868u);
+        CHECK(g_mock_tim1.BDTR == TIM_BDTR_MOE);
+        CHECK(g_mock_tim1.CCER == 0u);
+        CHECK(g_mock_tim1.CCR1 == g_mock_tim1.ARR + 1u);
+        CHECK(g_mock_tim1.CCR2 == 0u);
+        CHECK(g_mock_tim1.CCR3 == (g_mock_tim1.ARR + 2u) / 2u);
+        CHECK(periodUs(TIM1) >= 8191.9 && periodUs(TIM1) <= 8192.1);
+
+        pwm.start();
+        CHECK((g_mock_tim1.CR1 & TIM_CR1_CEN) != 0u);
+        CHECK(g_mock_tim1.CCER == 0x0111u);
+
+        g_mock_tim1.EGR = 0u;
+        pwm.setDuty(Channel::Ch4, 100u);
+        pwm.start();
+        CHECK(g_mock_tim1.CCR4 == g_mock_tim1.ARR + 1u);
+        CHECK(g_mock_tim1.CCER == 0x1111u);
+        CHECK(g_mock_tim1.EGR == 0u);  // 运行中更新占空比不重置计数器
+
+        pwm.stop();
+        CHECK((g_mock_tim1.CR1 & TIM_CR1_CEN) == 0u);
+        CHECK(g_mock_tim1.CCER == 0u);
+        pwm.start();
+        CHECK(g_mock_tim1.CCER == 0x1111u);
+        CHECK(g_mock_tim1.EGR == TIM_EGR_UG);
+    }
+    CHECK(g_mock_tim1.CCER == 0u);
+    CHECK((g_mock_tim1.CR1 & TIM_CR1_CEN) == 0u);
+}
+
+static void testServoPulseWidth()
+{
+    reset();
+    TimPwm pwm(TimPwm::Inst::Tim2, 20ms);
+    constexpr auto channel = TimPwm::Channel::Ch1;
+    pwm.setPulseWidth(channel, 1500us);
+    pwm.start();
+    CHECK(periodUs(TIM2) == 20000.0);
+    CHECK(TIM2->CCER == TIM_CCER_CC1E);
+    const uint32_t divisor = TIM2->PSC + 1u;
+    CHECK(TIM2->CCR1 * divisor == 1500u * System::ticksPerUs());
+    TIM2->EGR = 0u;
+    for (auto width = 500us; width <= 2500us; width += 100us) {
+        pwm.setPulseWidth(channel, width);
+        CHECK(TIM2->CCR1 * divisor == width.count() * System::ticksPerUs());
+    }
+    CHECK(TIM2->EGR == 0u);
+    CHECK_PANIC(0x5005u, pwm.setPulseWidth(channel, -1us));
+    CHECK_PANIC(0x5005u, pwm.setPulseWidth(channel, 20001us));
+}
+
+extern "C" void TIM3_IRQHandler();
+extern "C" void TIM1_CC_IRQHandler();
+extern "C" void TIM1_UP_IRQHandler();
+
+static void testFrequency()
+{
+    reset();
+    using Status = TimIc::Status;
+    TimIc ic(TimIc::Inst::Tim3, {.tick_hz = 72'000'000, .filter = 3});
+    CHECK(g_mock_rcc.APB1ENR == 0);
+    CHECK(ic.read().status == Status::Waiting);
+    ic.start();
+    CHECK(TIM3->CR1 == (TIM_CR1_URS | TIM_CR1_CEN));
+    CHECK(TIM3->PSC == 0u && TIM3->ARR == 65535u);
+    CHECK(TIM3->CCMR1 == 0x31u && TIM3->CCER == 1u);
+    CHECK(TIM3->SMCR == 0x54u && TIM3->DIER == 3u);
+
+    auto rise = [](uint32_t ticks) {
+        TIM3->CCR1 = ticks;
+        TIM3->SR.setFlags(TIM_SR_CC1IF);
+        TIM3_IRQHandler();
+        CHECK((TIM3->SR & TIM_SR_CC1IF) == 0u);
+    };
+    rise(123);
+    CHECK(ic.read().status == Status::Waiting);
+    ic.start();  // 重复启动不丢同步
+    rise(3600);
+    __disable_irq();
+    const auto result = ic.read();
+    CHECK(__get_PRIMASK() == 1u);
+    __set_PRIMASK(0);
+    CHECK(result.status == Status::Valid && result.period_ticks == 3600);
+    CHECK(result.frequency_hz == 20000 && result.period == 50us);
+    CHECK(result.high_ticks == 0 && result.duty_permille == 0);
+    rise(0);
+    CHECK(ic.read().status == Status::Waiting);
+    TIM3->SR.setFlags(TIM_SR_CC1OF);
+    rise(3600);
+    CHECK(ic.read().status == Status::Overcapture);
+    CHECK(TIM3->SR == 0u);
+    rise(3600);
+    CHECK(ic.read().status == Status::Waiting);
+    rise(3600);
+    CHECK(ic.read().status == Status::Valid);
+    ic.stop();
+    CHECK(TIM3->CCER == 0 && TIM3->DIER == 0 && !(TIM3->CR1 & TIM_CR1_CEN));
+    CHECK(ic.read().status == Status::Waiting);
+    ic.start();
+    rise(3600);
+    CHECK(ic.read().status == Status::Waiting);
+}
+
+static void testPwmi(TimIc::Channel channel)
+{
+    reset();
+    using Status = TimIc::Status;
+    const bool ti1 = channel == TimIc::Channel::Ch1;
+    TimIc ic(TimIc::Inst::Tim1, {.mode = TimIc::Mode::Pwmi, .channel = channel,
+                                 .filter = 4, .irq_pri = 3});
+    ic.start();
+    CHECK(TIM1->PSC == 71u && TIM1->DIER == 7u);
+    CHECK(TIM1->CCMR1 == (ti1 ? 0x4241u : 0x4142u));
+    CHECK(TIM1->CCER == (ti1 ? 0x31u : 0x13u));
+    CHECK(TIM1->SMCR == (ti1 ? 0x54u : 0x64u));
+    CHECK(g_nvic_prio[TIM1_CC_IRQn] == 3 && g_nvic_prio[TIM1_UP_IRQn] == 3);
+
+    auto edge = [ti1](bool rising, uint32_t ticks) {
+        const bool ch1 = rising == ti1;
+        (ch1 ? TIM1->CCR1 : TIM1->CCR2) = ticks;
+        TIM1->SR.setFlags(ch1 ? TIM_SR_CC1IF : TIM_SR_CC2IF);
+        TIM1_CC_IRQHandler();
+        CHECK(TIM1->SR == 0u);
+    };
+    edge(false, 500);
+    edge(true, 1234);
+    edge(false, 1500);
+    CHECK(ic.read().status == Status::Waiting);
+    edge(true, 20000);
+    const auto result = ic.read();
+    CHECK(result.status == Status::Valid && result.frequency_hz == 50);
+    CHECK(result.period == 20ms && result.high_time == 1500us);
+    CHECK(result.high_ticks == 1500 && result.duty_permille == 75);
+    edge(true, 20000);  // 缺少下降沿，不能沿用上周期的脉宽
+    CHECK(ic.read().status == Status::Waiting);
+    edge(false, 1200);
+    edge(true, 1000);
+    CHECK(ic.read().status == Status::Waiting);
+    edge(false, 250);
+    edge(true, 1000);
+    CHECK(ic.read().duty_permille == 250);
+    TIM1->SR.setFlags(TIM_SR_UIF);
+    TIM1_UP_IRQHandler();
+    CHECK(ic.read().status == Status::Overflow && ic.read().period_ticks == 0);
+    edge(true, 100);
+    CHECK(ic.read().status == Status::Waiting);
+    TIM1->SR.setFlags(TIM_SR_CC1IF | TIM_SR_CC2IF);
+    TIM1_CC_IRQHandler();
+    CHECK(ic.read().status == Status::Overcapture && TIM1->SR == 0u);
+    TIM1->SR.setFlags(TIM_SR_CC2OF | TIM_SR_CC2IF);
+    TIM1_CC_IRQHandler();
+    CHECK(ic.read().status == Status::Overcapture && TIM1->SR == 0u);
+    ic.stop();
+    CHECK(g_nvic_disabled[TIM1_CC_IRQn] && g_nvic_disabled[TIM1_UP_IRQn]);
+}
+
 // ── 测试 6：错误路径（panic 码）与重复实例 ──
 // 注意：panic 会让刚注册的实例永远留在 g_active 里（目标板上 panic 即死循环，
 // 无所谓；主机上则意味着每个 panic 用例都要吃掉一个实例），所以 4 个实例
@@ -384,6 +560,11 @@ int main()
     testTriggerConfig();
     testIrqDispatch();
     testSubscriptions();
+    testPwm();
+    testServoPulseWidth();
+    testFrequency();
+    testPwmi(TimIc::Channel::Ch1);
+    testPwmi(TimIc::Channel::Ch2);
     testPanics();
 
     if (g_fail == 0) {

@@ -143,8 +143,10 @@ protected:
      * @param ctx 用户上下文，原样传给 cb
      * @param irq_pri 中断优先级（0 最高）
      */
-    void subscribeCore(Evt evts, Cb* cb, void* ctx, uint8_t irq_pri) noexcept
+    void subscribeCore(Evt evts, Cb* cb, void* ctx, uint8_t irq_pri,
+                       bool capture_irq = false) noexcept
     {
+        capture_irq_ = capture_irq;
         const uint16_t m = static_cast<uint16_t>(evts);
         evts_ |= m;
         for (uint8_t b = 0; b < 5u; ++b) {
@@ -217,6 +219,15 @@ private:
     {
         TIM_TypeDef* r = base();
         const uint16_t sr = static_cast<uint16_t>(r->SR);
+        // 输入捕获独占 Update 和捕获通道。先交付同一份 SR，读 CCR 清 CCxIF，
+        // 避免提前清标志掩盖过捕获，或将同批到达的两个边沿按通道号排序。
+        if (capture_irq_) {
+            const Slot& slot = slots_[0];
+            if (slot.cb != nullptr) {
+                slot.cb(sr, slot.ctx);
+            }
+            return;
+        }
         uint16_t ev = 0;
         if (sr & TIM_SR_UIF) {
             r->SR = ~TIM_SR_UIF;
@@ -271,6 +282,7 @@ private:
 
     uint8_t idx_ = 0;      ///< 实例索引 0..3
     bool inited_ = false;  ///< 阶段 2 机制部分完成标志
+    bool capture_irq_ = false;
     uint16_t evts_ = 0;    ///< 已订阅事件掩码
 
     struct Slot {
@@ -279,6 +291,26 @@ private:
     };
     Slot slots_[5] = {};  // 每事件位一个回调槽（Update/Ch1~4）
 };
+
+struct TimPeriod {
+    uint16_t psc;
+    uint16_t arr;
+};
+
+/// 周期(μs) → PSC/ARR。取最小预分频，再四舍五入计数长度。
+inline TimPeriod calcTimPeriod(uint32_t us, uint32_t max_counts = 65536u) noexcept
+{
+    if (us == 0u || us > UINT32_MAX / System::ticksPerUs()) {
+        System::panic(0x5001);
+    }
+    const uint32_t ticks = System::ticksPerUs() * us;
+    const uint32_t divisor = ticks / max_counts + (ticks % max_counts != 0u ? 1u : 0u);
+    const uint32_t counts = ticks / divisor + ((ticks % divisor) * 2u >= divisor ? 1u : 0u);
+    if (divisor > 65536u || counts < 2u || counts > max_counts) {
+        System::panic(0x5001);
+    }
+    return {static_cast<uint16_t>(divisor - 1u), static_cast<uint16_t>(counts - 1u)};
+}
 
 }  // namespace detail
 
@@ -359,6 +391,12 @@ public:
     {
         detail::TimCore::applyUpdate();
     }
+
+protected:
+    void subscribeCapture(Evt channels, Cb* cb, void* ctx, uint8_t irq_pri) noexcept
+    {
+        detail::TimCore::subscribeCore(Evt::Update | channels, cb, ctx, irq_pri, true);
+    }
 };
 
 /**
@@ -377,10 +415,9 @@ public:
      */
     template <class Duration>
         requires std::convertible_to<Duration, std::chrono::microseconds>
-    explicit TimBase(Inst inst, Duration period) noexcept : Tim<TimBase>(inst)
-    {
-        calcPscArr(toMicroseconds(period));
-    }
+    explicit TimBase(Inst inst, Duration period) noexcept
+        : Tim<TimBase>(inst), period_(detail::calcTimPeriod(toMicroseconds(period)))
+    {}
 
 private:
     template <class D>
@@ -390,47 +427,356 @@ private:
     void modeConfig() noexcept
     {
         TIM_TypeDef* r = base();
-        r->PSC = psc_;
-        r->ARR = arr_;
+        r->PSC = period_.psc;
+        r->ARR = period_.arr;
         r->CR1 |= TIM_CR1_ARPE;
         applyUpdate();
     }
 
-    uint16_t psc_ = 0;  ///< PSC 寄存器值（= PSC+1 - 1）
-    uint16_t arr_ = 0;  ///< ARR 寄存器值（= ARR+1 - 1）
+    detail::TimPeriod period_;
+};
 
-    /**
-     * 周期(μs) → 预分频/重载寄存器值。
-     *
-     * 取最小的 PSC+1，使 ARR+1 = ticks/(PSC+1) 能装进 17 位上限 65536，
-     * 再四舍五入降低误差（最大周期 ≈ 59.65 s）。
-     *
-     * @param us 周期（微秒）
-     * @note 越界时 panic（0x5001）
-     */
-    void calcPscArr(uint32_t us) noexcept
+/**
+ * 边沿对齐、向上计数的 PWM 模式 1（高电平有效）。
+ * 同一个 TIM 的四个通道共用周期，通过 setDuty() 或 setPulseWidth() 选择输出通道。
+ * 调用方负责将所用引脚配置为复用推挽输出，并按需配置 AFIO 重映射。
+ */
+class TimPwm final : public Tim<TimPwm>
+{
+public:
+    enum class Channel : uint8_t { Ch1, Ch2, Ch3, Ch4 };
+
+    /// 构造时不访问硬件。周期必须可表示为正的微秒数，否则 panic 0x5001。
+    explicit TimPwm(Inst inst, std::chrono::microseconds period) noexcept
+        : Tim<TimPwm>(inst)
     {
-        if (us == 0u || us > static_cast<uint32_t>(UINT32_MAX / System::ticksPerUs())) {
+        if (period.count() <= 0 || period.count() > UINT32_MAX) {
             System::panic(0x5001);
         }
-        const uint32_t ticks = System::ticksPerUs() * us;
-
-        // PSC+1 = ceil(ticks/65536)，1..65536；不用 ticks+65535 避免 32 位溢出
-        const uint32_t d = ticks / 65536u + ((ticks % 65536u) != 0u ? 1u : 0u);
-        if (d == 0u || d > 65536u) {
-            System::panic(0x5001);  // 周期越界
+        // 留出 CCR = ARR + 1，以便 16 位 CCR 能表示 100%。
+        period_us_ = static_cast<uint32_t>(period.count());
+        period_ = detail::calcTimPeriod(period_us_, 65535u);
+        // 周期能装进 16 位微秒计数时，选取可精确表示整微秒的最小分频。
+        if (period_us_ <= 65535u) {
+            uint32_t divisor = period_.psc + 1u;
+            while (System::ticksPerUs() % divisor != 0u) {
+                ++divisor;
+            }
+            period_.psc = static_cast<uint16_t>(divisor - 1u);
+            period_.arr = static_cast<uint16_t>(period_us_ * (System::ticksPerUs() / divisor) - 1u);
         }
-
-        // ARR+1 = 四舍五入(ticks/d)，必须落在 2..65536；用 q + 进位避免 32 位溢出
-        const uint32_t q = ticks / d;
-        const uint32_t r = ticks % d;
-        const uint32_t arr = q + ((r * 2u >= d) ? 1u : 0u);
-        if (arr < 2u || arr > 65536u) {
-            System::panic(0x5001);  // 周期越界
-        }
-        psc_ = static_cast<uint16_t>(d - 1u);    // PSC
-        arr_ = static_cast<uint16_t>(arr - 1u);  // ARR
     }
+
+    ~TimPwm()
+    {
+        stop();
+    }
+
+    /// 设置通道的整数百分比（0..100），运行中在下一次更新事件生效。
+    /// 必须在 System::init() 之后调用。通道或占空比越界时 panic 0x5005。
+    void setDuty(Channel channel, unsigned percent) noexcept
+    {
+        if (percent > 100u) {
+            System::panic(0x5005);
+        }
+        const uint32_t counts = static_cast<uint32_t>(period_.arr) + 1u;
+        setCompare(channel, (counts * percent + 50u) / 100u);
+    }
+
+    /// 高电平宽度须在 0 到周期之间（含端点），运行中在下一周期生效。
+    void setPulseWidth(Channel channel, std::chrono::microseconds width) noexcept
+    {
+        if (width.count() < 0 || width.count() > period_us_) {
+            System::panic(0x5005);
+        }
+        const uint64_t ticks = static_cast<uint64_t>(width.count()) * System::ticksPerUs();
+        const uint32_t divisor = period_.psc + 1u;
+        setCompare(channel, static_cast<uint32_t>((ticks + divisor / 2u) / divisor));
+    }
+
+    /// 装载预装值并从周期起点启动已配置的通道。运行中重复调用无效果。
+    void start() noexcept
+    {
+        init();
+        TIM_TypeDef* r = base();
+        if ((r->CR1 & TIM_CR1_CEN) == 0u) {
+            applyUpdate();
+            r->CCER |= enabled_channels_;
+            Tim<TimPwm>::start();
+        }
+    }
+
+    /// 禁用通道输出并停止计数，保留占空比设置。
+    void stop() noexcept
+    {
+        if (enabled_channels_ != 0u) {
+            base()->CCER &= ~enabled_channels_;
+        }
+        Tim<TimPwm>::stop();
+    }
+
+private:
+    template <class D>
+    friend class Tim;
+
+    void setCompare(Channel channel, uint32_t compare) noexcept
+    {
+        const auto index = static_cast<uint8_t>(channel);
+        if (index >= 4u) {
+            System::panic(0x5005);
+        }
+        init();
+        TIM_TypeDef* r = base();
+        r->*kCompareRegisters[index] = compare;
+        const uint32_t enable = TIM_CCER_CC1E << (4u * index);
+        enabled_channels_ |= enable;
+        if ((r->CR1 & TIM_CR1_CEN) != 0u) {
+            r->CCER |= enable;
+        }
+    }
+
+    void modeConfig() noexcept
+    {
+        TIM_TypeDef* r = base();
+        r->CR1 = TIM_CR1_ARPE;  // 连续向上计数，启用 ARR 预装载
+        r->PSC = period_.psc;
+        r->ARR = period_.arr;
+
+        // 每个通道占 CCMR 的一个字节：CCxS=00，OCxM=110，OCxPE=1。
+        constexpr uint32_t pwm_mode = TIM_CCMR1_OC1M_2 | TIM_CCMR1_OC1M_1 |
+                                      TIM_CCMR1_OC1PE;
+        r->CCMR1 = pwm_mode | (pwm_mode << 8u);
+        r->CCMR2 = r->CCMR1;
+        for (auto compare : kCompareRegisters) {
+            r->*compare = 0u;
+        }
+
+        if (r == TIM1) {
+            r->CR2 = 0u;
+            r->BDTR = TIM_BDTR_MOE;
+        }
+        applyUpdate();
+    }
+
+    static constexpr decltype(&TIM_TypeDef::CCR1) kCompareRegisters[] = {
+        &TIM_TypeDef::CCR1, &TIM_TypeDef::CCR2, &TIM_TypeDef::CCR3, &TIM_TypeDef::CCR4,
+    };
+
+    detail::TimPeriod period_;
+    uint32_t period_us_;
+    uint32_t enabled_channels_ = 0;
+};
+
+/**
+ * 输入捕获测周。每个上升沿锁存周期并复位 CNT，PWMI 额外锁存下降沿。
+ * 调用方配置一个 TI1 或 TI2 输入引脚。类内部独占更新及捕获中断。
+ */
+class TimIc final : public Tim<TimIc>
+{
+public:
+    enum class Mode : uint8_t { Frequency, Pwmi };
+    enum class Channel : uint8_t { Ch1, Ch2 };
+    enum class Status : uint8_t { Waiting, Valid, Overflow, Overcapture };
+
+    struct Config {
+        Mode mode = Mode::Frequency;
+        Channel channel = Channel::Ch1;
+        uint32_t tick_hz = 1'000'000;  ///< 必须整除 TIMCLK，分频系数 1..65536
+        uint8_t filter = 0;           ///< ICxF 数字滤波 0..15
+        uint8_t irq_pri = 2;
+    };
+
+    struct Result {
+        Status status = Status::Waiting;
+        uint32_t period_ticks = 0;
+        uint32_t high_ticks = 0;
+        uint32_t frequency_hz = 0;
+        std::chrono::microseconds period{0};
+        std::chrono::microseconds high_time{0};
+        uint16_t duty_permille = 0;  ///< PWMI 占空比千分值，Frequency 模式为 0
+    };
+
+    /// 配置越界时 panic 0x5006。构造阶段不访问硬件。
+    explicit TimIc(Inst inst, Config cfg) noexcept : Tim<TimIc>(inst), cfg_(cfg)
+    {
+        if (cfg.tick_hz == 0 || kClockHz % cfg.tick_hz != 0 ||
+            kClockHz / cfg.tick_hz > 65536u || cfg.filter > 15u ||
+            cfg.irq_pri >= (1u << __NVIC_PRIO_BITS) ||
+            cfg.mode > Mode::Pwmi || cfg.channel > Channel::Ch2) {
+            System::panic(0x5006);
+        }
+    }
+
+    ~TimIc()
+    {
+        stop();
+    }
+
+    void start() noexcept
+    {
+        if (running_) {
+            return;
+        }
+        init();
+        TIM_TypeDef* r = base();
+        applyUpdate();
+        r->SR = 0;
+        subscribeCapture(channels(), onCapture, this, cfg_.irq_pri);
+        Tim<TimIc>::start();
+        // 计数器就绪后再打开捕获，首个上升沿仅用于同步。
+        r->CCER = capture_enable_;
+        running_ = true;
+    }
+
+    void stop() noexcept
+    {
+        if (!running_) {
+            return;
+        }
+        base()->CCER = 0;
+        Tim<TimIc>::stop();
+        unsubscribe(Evt::Update | channels());
+        base()->SR = 0;
+        invalidate(Status::Waiting);
+        running_ = false;
+    }
+
+    /// 读取最近一次结果。整 Hz 和整微秒四舍五入，更高精度可直接使用 ticks。
+    [[nodiscard]] Result read() const noexcept
+    {
+        const uint32_t mask = __get_PRIMASK();
+        __disable_irq();
+        const Sample sample = sample_;
+        __set_PRIMASK(mask);
+
+        Result result;
+        result.status = sample.status;
+        if (sample.status != Status::Valid) {
+            return result;
+        }
+        result.period_ticks = sample.period;
+        result.high_ticks = sample.high;
+        result.frequency_hz = (cfg_.tick_hz + sample.period / 2u) / sample.period;
+        result.period = duration(sample.period);
+        result.high_time = duration(sample.high);
+        result.duty_permille = (sample.high * 1000u + sample.period / 2u) / sample.period;
+        return result;
+    }
+
+private:
+    template <class D>
+    friend class Tim;
+    using Tim<TimIc>::subscribe;
+    using Tim<TimIc>::unsubscribe;
+
+    static constexpr uint32_t kClockHz = System::ticksPerUs() * 1'000'000u;
+    struct Sample {
+        Status status = Status::Waiting;
+        uint32_t period = 0;
+        uint32_t high = 0;
+    };
+
+    std::chrono::microseconds duration(uint32_t ticks) const noexcept
+    {
+        return std::chrono::microseconds((ticks * 1'000'000ULL + cfg_.tick_hz / 2u) /
+                                         cfg_.tick_hz);
+    }
+
+    Evt channels() const noexcept
+    {
+        if (cfg_.mode == Mode::Pwmi) {
+            return Evt::Ch1 | Evt::Ch2;
+        }
+        return cfg_.channel == Channel::Ch1 ? Evt::Ch1 : Evt::Ch2;
+    }
+
+    void modeConfig() noexcept
+    {
+        TIM_TypeDef* r = base();
+        r->CR1 = TIM_CR1_URS;  // 仅计数溢出触发更新中断，排除从模式复位
+        r->PSC = kClockHz / cfg_.tick_hz - 1u;
+        r->ARR = 0xffffu;
+
+        // 直接通道捕获上升沿，间接通道捕获同一输入的下降沿，滤波相同。
+        const bool ti1 = cfg_.channel == Channel::Ch1;
+        const uint32_t filter = cfg_.filter;
+        uint32_t mode = ti1 ? TIM_CCMR1_CC1S_0 | (filter << TIM_CCMR1_IC1F_Pos)
+                            : TIM_CCMR1_CC2S_0 | (filter << TIM_CCMR1_IC2F_Pos);
+        capture_enable_ = ti1 ? TIM_CCER_CC1E : TIM_CCER_CC2E;
+        if (cfg_.mode == Mode::Pwmi) {
+            mode |= ti1 ? TIM_CCMR1_CC2S_1 | (filter << TIM_CCMR1_IC2F_Pos)
+                        : TIM_CCMR1_CC1S_1 | (filter << TIM_CCMR1_IC1F_Pos);
+            capture_enable_ |= ti1 ? TIM_CCER_CC2E | TIM_CCER_CC2P
+                                   : TIM_CCER_CC1E | TIM_CCER_CC1P;
+        }
+        r->CCMR1 = mode;
+        const uint32_t trigger = ti1 ? 0b101u : 0b110u;  // TI1FP1 / TI2FP2
+        r->SMCR = (trigger << TIM_SMCR_TS_Pos) | TIM_SMCR_SMS_2;
+    }
+
+    void invalidate(Status status) noexcept
+    {
+        sample_ = {status, 0, 0};
+        synced_ = false;
+        pending_high_ = 0;
+    }
+
+    static void onCapture(uint16_t sr, void* ctx) noexcept
+    {
+        static_cast<TimIc*>(ctx)->capture(sr);
+    }
+
+    void capture(uint16_t sr) noexcept
+    {
+        TIM_TypeDef* r = base();
+        const uint32_t edges = sr & static_cast<uint16_t>(channels());
+        // 只读本次已置位的 CCR，保留稍后到达的另一通道事件。
+        const uint32_t ch1 = (edges & TIM_SR_CC1IF) ? r->CCR1 : 0u;
+        const uint32_t ch2 = (edges & TIM_SR_CC2IF) ? r->CCR2 : 0u;
+        const uint32_t errors = (sr | r->SR) & (TIM_SR_UIF | TIM_SR_CC1OF | TIM_SR_CC2OF);
+        if (errors != 0u) {
+            r->SR = ~errors;
+            invalidate((errors & TIM_SR_UIF) ? Status::Overflow : Status::Overcapture);
+            return;
+        }
+        if (edges == 0u) {
+            return;
+        }
+        if (edges == (TIM_SR_CC1IF | TIM_SR_CC2IF)) {
+            // 两个标志同时挂起，无法确定边沿顺序。
+            invalidate(Status::Overcapture);
+            return;
+        }
+
+        const bool ti1 = cfg_.channel == Channel::Ch1;
+        const bool rising = edges == (ti1 ? TIM_SR_CC1IF : TIM_SR_CC2IF);
+        if (!rising) {
+            if (pending_high_ != 0u) {
+                invalidate(Status::Overcapture);
+            } else if (synced_) {
+                pending_high_ = ti1 ? ch2 : ch1;
+            }
+            return;
+        }
+
+        const uint32_t period = ti1 ? ch1 : ch2;
+        const bool width_ok = cfg_.mode == Mode::Frequency ||
+                              (pending_high_ > 0u && pending_high_ < period);
+        if (synced_ && period > 0u && width_ok) {
+            sample_ = {Status::Valid, period, pending_high_};
+        } else {
+            sample_ = {};
+        }
+        pending_high_ = 0;
+        synced_ = true;
+    }
+
+    Config cfg_;
+    Sample sample_;
+    uint32_t capture_enable_ = 0;
+    uint32_t pending_high_ = 0;
+    bool synced_ = false;
+    bool running_ = false;
 };
 
 /**
