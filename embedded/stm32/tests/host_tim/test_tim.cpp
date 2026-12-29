@@ -422,6 +422,39 @@ extern "C" void TIM3_IRQHandler();
 extern "C" void TIM1_CC_IRQHandler();
 extern "C" void TIM1_UP_IRQHandler();
 
+static void testEncoder()
+{
+    reset();
+    auto& r = g_mock_tim3;
+    {
+        TimEncoder encoder(TimEncoder::Inst::Tim3);
+        r.CNT = 42;
+        encoder.start();
+        CHECK(r.CR1 == TIM_CR1_CEN);
+        CHECK(r.PSC == 0 && r.ARR == 0xffffu);
+        CHECK(r.SMCR == 3u && r.CCMR1 == 0x0101u);
+        CHECK(r.CCER == (TIM_CCER_CC1E | TIM_CCER_CC2E));
+        CHECK(encoder.cnt() == 0 && !encoder.countingDown());
+        r.CNT = 4;
+        CHECK(encoder.readDelta() == 4);
+        CHECK(encoder.readDelta() == 0 && encoder.cnt() == 4);
+        r.CR1 |= TIM_CR1_DIR;
+        r.CNT = 0xfffeu;
+        CHECK(encoder.countingDown() && encoder.readDelta() == -6);
+        encoder.stop();
+        CHECK((r.CR1 & TIM_CR1_CEN) == 0);
+        encoder.start();
+        r.CNT = 1;
+        CHECK(encoder.readDelta() == 3);
+        encoder.reset();
+        CHECK(encoder.cnt() == 0 && encoder.readDelta() == 0);
+    }
+    TimEncoder reversed(TimEncoder::Inst::Tim3, {.filter = 15, .reverse = true});
+    reversed.init();
+    CHECK(r.SMCR == 3u && r.CCMR1 == 0xf1f1u);
+    CHECK(r.CCER == (TIM_CCER_CC1E | TIM_CCER_CC2E | TIM_CCER_CC1P));
+}
+
 static void testFrequency()
 {
     reset();
@@ -563,6 +596,7 @@ int main()
     testPwm();
     testServoPulseWidth();
     testFrequency();
+    testEncoder();
     testPwmi(TimIc::Channel::Ch1);
     testPwmi(TimIc::Channel::Ch2);
     testPanics();

@@ -97,6 +97,7 @@ extern RCC_TypeDef g_mock_rcc;
 #define TIM_CR1_CEN (0x1u << 0)
 #define TIM_CR1_URS (0x1u << 2)
 #define TIM_CR1_OPM (0x1u << 3)
+#define TIM_CR1_DIR (0x1u << 4)
 #define TIM_CR1_ARPE (0x1u << 7)
 
 #define TIM_SMCR_SMS_Pos (0U)

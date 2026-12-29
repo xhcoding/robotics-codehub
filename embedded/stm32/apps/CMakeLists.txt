@@ -91,3 +91,7 @@ add_stm32_executable(tim_pwmi_demo
     LINK_LIBS stm32_common
 )
 
+add_stm32_executable(tim_encoder_demo
+    SOURCES tim/tim_encoder_demo.cpp
+    LINK_LIBS stm32_common
+)

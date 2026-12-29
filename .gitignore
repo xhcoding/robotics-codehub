@@ -29,3 +29,6 @@ build
 compile_commands.json
 
 .pi
+
+web
+index.html

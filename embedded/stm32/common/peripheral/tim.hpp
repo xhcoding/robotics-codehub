@@ -780,6 +780,74 @@ private:
 };
 
 /**
+ * 正交编码器模式 3：TI1、TI2 的每个有效跳变都计数（四倍频）。
+ * 调用者将 A/B 相对应的 TIMx_CH1、CH2 引脚配置为输入。
+ */
+class TimEncoder final : public Tim<TimEncoder>
+{
+public:
+    struct Config {
+        uint8_t filter = 0;  ///< 两路共用的 ICxF 数字滤波值 0..15
+        bool reverse = false;  ///< 反相 TI1，翻转计数方向
+    };
+
+    explicit TimEncoder(Inst inst) noexcept : TimEncoder(inst, Config{}) {}
+
+    explicit TimEncoder(Inst inst, Config cfg) noexcept : Tim<TimEncoder>(inst), cfg_(cfg)
+    {
+        if (cfg.filter > 15u) {
+            System::panic(0x5007);
+        }
+    }
+
+    /// 清零硬件计数器和增量基准。
+    void reset() noexcept
+    {
+        init();
+        base()->CNT = 0;
+        previous_ = 0;
+    }
+
+    /// 自上次读取或清零以来的净增量。单处调用，两次采样间净位移绝对值须小于 32768。
+    [[nodiscard]] int16_t readDelta() noexcept
+    {
+        const auto current = static_cast<uint16_t>(cnt());
+        // 按 16 位模运算处理双向回绕，读取时不清 CNT，避免丢失边沿。
+        const auto delta = static_cast<int16_t>(current - previous_);
+        previous_ = current;
+        return delta;
+    }
+
+    /// 最近一次计数方向，停转后仍保留。
+    [[nodiscard]] bool countingDown() const noexcept
+    {
+        return (base()->CR1 & TIM_CR1_DIR) != 0;
+    }
+
+private:
+    template <class D>
+    friend class Tim;
+
+    void modeConfig() noexcept
+    {
+        TIM_TypeDef* r = base();
+        r->CR1 = 0;
+        r->PSC = 0;
+        r->ARR = 0xffffu;
+        const uint32_t filter = cfg_.filter;
+        r->CCMR1 = TIM_CCMR1_CC1S_0 | TIM_CCMR1_CC2S_0 |
+                   (filter << TIM_CCMR1_IC1F_Pos) | (filter << TIM_CCMR1_IC2F_Pos);
+        r->CCER = TIM_CCER_CC1E | TIM_CCER_CC2E | (cfg_.reverse ? TIM_CCER_CC1P : 0u);
+        r->SMCR = 0b011u << TIM_SMCR_SMS_Pos;  // 编码器模式 3
+        applyUpdate();
+        r->CNT = 0;
+    }
+
+    Config cfg_;
+    uint16_t previous_ = 0;
+};
+
+/**
  * ETR 脚作时钟源的定时器
  *
  */
